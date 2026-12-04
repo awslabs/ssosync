@@ -138,3 +138,15 @@ func TestGoogleCredentialsExplicit(t *testing.T) {
 	f.Changed = true
 	assert.True(t, googleCredentialsExplicit(), "flag given")
 }
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+// Reproduces the bug: getIssuerId only matches amazonaws.com, so the api.aws
+// form returns "". The fix flips this assertion to the tenant id below.
+func TestGetIssuerId_ApiAwsEndpointGivesEmptyIssuerId(t *testing.T) {
+	prev := cfg
+	defer func() { cfg = prev }()
+	cfg = config.New()
+	cfg.SCIMEndpoint = "https://scim.eu-west-1.api.aws/Abc12345-fake-0000-1111-222233334444/scim/v2"
+	// Today: "". After the fix: "Abc12345-fake-0000-1111-222233334444".
+	assert.Equal(t, "", getIssuerId())
+}
