@@ -302,17 +302,32 @@ func getRegion() string {
 	return Region
 }
 
+// scimTenantRe reads the provisioning tenant id from a SCIM endpoint on either
+// supported host: scim.<region>.amazonaws.com (IPv4 only) or
+// scim.<region>.api.aws (dual-stack). Anchored, case-insensitive, port tolerant.
+var scimTenantRe = regexp.MustCompile(`(?i)^https://scim\.[a-z0-9-]+\.(?:amazonaws\.com|api\.aws)(?::\d+)?/([^/]+)/scim(?:/|$)`)
+
+// parseIssuerId returns the tenant id (original case) from a SCIM endpoint, or
+// an error when the endpoint is not one of the two supported shapes.
+func parseIssuerId(endpoint string) (string, error) {
+	if m := scimTenantRe.FindStringSubmatch(endpoint); len(m) > 1 {
+		return m[1], nil
+	}
+	return "", fmt.Errorf("cannot read the provisioning tenant id from the SCIM endpoint; expected https://scim.<region>.amazonaws.com/<tenant-id>/scim/v2 or https://scim.<region>.api.aws/<tenant-id>/scim/v2")
+}
+
+// getIssuerId stops the run when the tenant id cannot be read: with an empty id
+// the expected IssuerArn matches nothing, every record is treated as foreign
+// and adopted, and the delete-and-recreate protection never runs (#447).
 func getIssuerId() string {
-	r, _ := regexp.Compile(`amazonaws\.com/([^/]+)/scim`)
 	log.WithField("SCIMEndpoint", cfg.SCIMEndpoint).Debug("getIssuerId()")
-	IssuerId := ""
-	if matches := r.FindStringSubmatch(cfg.SCIMEndpoint); len(matches) > 1 {
-		IssuerId = matches[1]
+	IssuerId, err := parseIssuerId(cfg.SCIMEndpoint)
+	if err != nil {
+		log.WithError(err).Fatal("getIssuerId()")
 	}
 	log.WithField("IssuerId", IssuerId).Info("getIssuerId()")
 	return IssuerId
 }
-
 func getAccountId() string {
 	ctx := context.Background()
 
