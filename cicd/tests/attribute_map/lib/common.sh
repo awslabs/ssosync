@@ -145,13 +145,8 @@ assert_converged() {
 # deleted. FAILS (never skips) if the api.aws host does not resolve or the run
 # fails. The derived URL is not a CodeBuild-masked value, so the run is not
 # echoed and the tenant id is scrubbed from <log-file> afterwards.
-# SSOSYNC_SKIP_API_AWS_CHECK=1 opts out (prints that it did).
 assert_api_aws_equivalent() {
   local first=$1 log=$2 rc=0 host tenant alt
-  if [ "${SSOSYNC_SKIP_API_AWS_CHECK:-}" = "1" ]; then
-    echo "SKIPPED (SSOSYNC_SKIP_API_AWS_CHECK=1): api.aws endpoint check"
-    return 0
-  fi
   case "$SCIMEndpointUrl" in
     *.amazonaws.com/*) ;;
     *) echo "FAIL: SCIMEndpointUrl is not the scim.<region>.amazonaws.com form, cannot derive the api.aws form"; return 1 ;;
