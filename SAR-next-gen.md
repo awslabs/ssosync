@@ -46,7 +46,7 @@ Sensitive values can be provided inline or as the ARN of a secret in [AWS Secret
 
 ### AWS IAM Identity Center
 
-- `SCIMEndpointUrl` (environment variable `SCIM_ENDPOINT`; required): AWS IAM Identity Center SCIM endpoint URL, or the ARN of a secret containing it. The AWS region is derived from this URL.
+- `SCIMEndpointUrl` (environment variable `SCIM_ENDPOINT`; required): AWS IAM Identity Center SCIM endpoint URL, or the ARN of a secret containing it. The AWS region is derived from this URL. Either form is accepted: `https://scim.<region>.amazonaws.com/<tenant-id>/scim/v2` (IPv4 only) or `https://scim.<region>.api.aws/<tenant-id>/scim/v2` (dual-stack IPv4 and IPv6). Both name the same tenant, so users and groups provisioned through one form stay managed after you switch to the other.
 - `SCIMEndpointAccessToken` (environment variable `SCIM_ACCESS_TOKEN`; required): AWS IAM Identity Center SCIM access token, or the ARN of a secret containing it.
 
 > **Note:** **Region** and **IdentityStoreID** are no longer configurable. Region is extracted from the SCIM endpoint URL and the Identity Store ID is resolved automatically via the IAM Identity Center `ListInstances` API. This application has no `Region` or `IdentityStoreID` parameters.
