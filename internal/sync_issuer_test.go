@@ -430,3 +430,96 @@ func TestExternalIds_NotSerialized(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(b), "externalIds")
 }
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+// Migration between the two SCIM endpoint forms. The stored and expected issuer
+// ARNs hold the tenant id and no hostname, so a record provisioned through
+// scim.<region>.amazonaws.com and a config switched to scim.<region>.api.aws
+// (and the reverse) expect the same ARN. internal cannot import cmd, so the
+// ARNs are built here from the same format; cmd's
+// TestIssuerArn_MigrationBetweenEndpointForms builds them with the real
+// parseIssuerId and buildIssuerArn and proves they agree.
+const migrationTenant = "Hw00000000-0000-4000-8000-000000000000"
+
+func migrationIssuer(tenant string) string {
+	return "arn:aws:identitystore::111111111111:identitystore/d-1234567890/provisioningtenant/" + tenant
+}
+
+// Mixed-case tenant ids are included: #383 keeps the compare case-insensitive.
+var migrationTenantForms = []struct {
+	name             string
+	stored, expected string
+}{
+	{"amazonaws.com record, api.aws config", migrationIssuer(migrationTenant), migrationIssuer(migrationTenant)},
+	{"api.aws record, amazonaws.com config", migrationIssuer(migrationTenant), migrationIssuer(migrationTenant)},
+	{"stored lower case, config mixed case", migrationIssuer("hw00000000-0000-4000-8000-000000000000"), migrationIssuer(migrationTenant)},
+	{"stored mixed case, config lower case", migrationIssuer(migrationTenant), migrationIssuer("hw00000000-0000-4000-8000-000000000000")},
+}
+
+func TestMigration_UserStaysManaged(t *testing.T) {
+	for _, tc := range migrationTenantForms {
+		t.Run(tc.name, func(t *testing.T) {
+			action, _ := getUserOperation(issuerUser(tc.stored, "G1"), mappedJane("G1"), false, false, tc.expected)
+			assert.Equal(t, Equal, action)
+			changed := mappedJane("G1")
+			changed.Name.GivenName = "Janet"
+			action, _ = getUserOperation(issuerUser(tc.stored, "G1"), changed, false, false, tc.expected)
+			assert.Equal(t, Update, action)
+			add, del, upd, eq := userOps([]*interfaces.User{issuerUser(tc.stored, "G1")}, []*admin.User{googleJane("G1")}, tc.expected)
+			assert.Len(t, eq, 1)
+			assert.Empty(t, add)
+			assert.Empty(t, del)
+			assert.Empty(t, upd)
+		})
+	}
+}
+func TestMigration_GroupStaysManaged(t *testing.T) {
+	for _, tc := range migrationTenantForms {
+		t.Run(tc.name, func(t *testing.T) {
+			action, _ := getGroupOperation(issuerGroup(tc.stored, "GG1"), mappedAdmins("GG1"), false, false, tc.expected)
+			assert.Equal(t, Equal, action)
+			renamed := mappedAdmins("GG1")
+			renamed.DisplayName = "AWSAdmins2"
+			action, _ = getGroupOperation(issuerGroup(tc.stored, "GG1"), renamed, false, false, tc.expected)
+			assert.Equal(t, Update, action)
+			add, del, upd, eq := groupOps([]*interfaces.Group{issuerGroup(tc.stored, "GG1")}, []*admin.Group{googleAdmins("GG1")}, tc.expected)
+			assert.Len(t, eq, 1)
+			assert.Empty(t, add)
+			assert.Empty(t, del)
+			assert.Empty(t, upd)
+		})
+	}
+}
+
+// GHSA-8mf9-xp78-xr32: after the switch, a record whose Google ExternalId changed
+// (deleted and recreated in Google) is still recreated, or force-updated, and
+// never adopted.
+func TestMigration_UserChangedExternalId_RecreatePathActive(t *testing.T) {
+	for _, tc := range migrationTenantForms {
+		t.Run(tc.name, func(t *testing.T) {
+			action, _ := getUserOperation(issuerUser(tc.stored, "OLD"), mappedJane("G1"), false, false, tc.expected)
+			assert.Equal(t, Recreate, action)
+			action, _ = getUserOperation(issuerUser(tc.stored, "OLD"), mappedJane("G1"), true, false, tc.expected)
+			assert.Equal(t, UpdateForced, action)
+		})
+	}
+}
+func TestMigration_GroupChangedExternalId_RecreatePathActive(t *testing.T) {
+	for _, tc := range migrationTenantForms {
+		t.Run(tc.name, func(t *testing.T) {
+			action, _ := getGroupOperation(issuerGroup(tc.stored, "OLD"), mappedAdmins("GG1"), false, false, tc.expected)
+			assert.Equal(t, Recreate, action)
+			action, _ = getGroupOperation(issuerGroup(tc.stored, "OLD"), mappedAdmins("GG1"), true, false, tc.expected)
+			assert.Equal(t, UpdateForced, action)
+		})
+	}
+}
+
+// An empty tenant id (the #447 failure) builds an ARN that matches nothing, so
+// the record is foreign: this is what the fail-closed check in cmd prevents.
+func TestMigration_EmptyTenantIssuerClassesForeign(t *testing.T) {
+	action, _ := getUserOperation(issuerUser(migrationIssuer(migrationTenant), "G1"), mappedJane("G1"), false, false, migrationIssuer(""))
+	assert.Equal(t, AdoptForeign, action)
+	action, _ = getGroupOperation(issuerGroup(migrationIssuer(migrationTenant), "GG1"), mappedAdmins("GG1"), false, false, migrationIssuer(""))
+	assert.Equal(t, AdoptForeign, action)
+}
