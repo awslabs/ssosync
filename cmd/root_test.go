@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"ssosync/internal/config"
@@ -192,4 +193,33 @@ func TestBuildIssuerArn_SameForBothHosts(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, buildIssuerArn("111111111111", "d-1234567890", v4), buildIssuerArn("111111111111", "d-1234567890", v6))
 	assert.Equal(t, "arn:aws:identitystore::111111111111:identitystore/d-1234567890/provisioningtenant/"+id, buildIssuerArn("111111111111", "d-1234567890", v6))
+}
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+// Migration: a record stored with the issuer built from one endpoint form must
+// match the expected issuer built from the other form (and the same form), with
+// the case-insensitive compare issuerMatches uses (#383). The classification
+// itself is tested in internal (TestMigration_*).
+func TestIssuerArn_MigrationBetweenEndpointForms(t *testing.T) {
+	const id = "Hw00000000-0000-4000-8000-000000000000"
+	forms := map[string]string{
+		"amazonaws.com": "https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2",
+		"api.aws":       "https://scim.us-east-2.api.aws/" + id + "/scim/v2",
+		"api.aws, upper-case host and lower-case tenant": "https://SCIM.US-EAST-2.API.AWS/" + strings.ToLower(id) + "/scim/v2/",
+	}
+	issuerFor := func(endpoint string) string {
+		tenant, err := parseIssuerId(endpoint)
+		assert.NoError(t, err)
+		return buildIssuerArn("111111111111", "d-1234567890", tenant)
+	}
+	for storedName, storedEndpoint := range forms {
+		for configName, configEndpoint := range forms {
+			t.Run("stored "+storedName+", config "+configName, func(t *testing.T) {
+				stored, expected := issuerFor(storedEndpoint), issuerFor(configEndpoint)
+				assert.NotEmpty(t, stored)
+				assert.False(t, strings.HasSuffix(expected, "/provisioningtenant/"))
+				assert.True(t, strings.EqualFold(stored, expected))
+			})
+		}
+	}
 }
