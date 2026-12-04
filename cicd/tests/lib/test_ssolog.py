@@ -497,6 +497,29 @@ class AssertLogTest(unittest.TestCase):
         b = self.log([users(), {"msg": "noise 2"}])
         self.assertEqual(run_am("same", a, b)[0], 0)
 
+    # #447: the same Identity Store through the other SCIM endpoint host form.
+    def issuer_run(self, issuer_id="Hw00000000-0000-4000-8000-000000000000", match=True):
+        return self.log([
+            {"msg": "getIssuerId()", "level": "debug", "SCIMEndpoint": "x"},
+            {"msg": "getIssuerId()", "IssuerId": issuer_id},
+            expected_line("user"),
+            check("user", "bob@example.com", "u-1", "G1", expected=ISSUER if match else ISSUER + "x"),
+        ])
+    def test_sameissuer_pass_prints_no_id(self):
+        a, b = self.issuer_run(), self.issuer_run()
+        rc, out = run_am("sameissuer", a, b)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Hw0000", out)
+    def test_sameissuer_fails_on_empty_id(self):
+        self.assertEqual(run_am("sameissuer", self.issuer_run(), self.issuer_run(""))[0], 1)
+    def test_sameissuer_fails_on_different_id(self):
+        self.assertEqual(run_am("sameissuer", self.issuer_run(), self.issuer_run("Hw1"))[0], 1)
+    def test_sameissuer_fails_when_issuer_not_matched(self):
+        self.assertEqual(run_am("sameissuer", self.issuer_run(), self.issuer_run(match=False))[0], 1)
+    def test_sameissuer_fails_without_issuer_lines(self):
+        empty = self.log([{"msg": "getIssuerId()", "IssuerId": "Hw1"}])
+        self.assertEqual(run_am("sameissuer", empty, empty)[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

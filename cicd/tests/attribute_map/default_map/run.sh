@@ -5,6 +5,8 @@
 #     created, deleted or recreated, and organization-derived fields resolve
 #     from the primary organization.
 #  3. Convergence: a dry-run straight afterwards proposes no change at all.
+#  4. #447: that dry-run again with the endpoint in its api.aws form: same
+#     IssuerId, every record still managed (Equal), no adoptForeign.
 #
 # Google test data relied on (see google_test_users.json and baseline/):
 #   crpates  - primary organization, title "Science Officer"
@@ -90,5 +92,9 @@ check assert_log count "$ADOPT" --msg "attribute map: mapped user may be rejecte
 
 # Convergence: nothing left to change.
 check assert_converged "" "$LOG_DIR/converge.log"
+# #447: the same tenant reached through the dual-stack scim.<region>.api.aws
+# host. The records ssosync adopted above stay managed (Equal, none adopted as
+# foreign, nothing created or deleted), with the same IssuerId.
+check assert_api_aws_equivalent "$LOG_DIR/converge.log" "$LOG_DIR/converge_api_aws.log"
 
 finish
