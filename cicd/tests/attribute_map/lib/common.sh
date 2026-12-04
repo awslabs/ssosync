@@ -83,7 +83,9 @@ run_ssosync() {
   echo ">>> ssosync (keyless) mode=$mode map=${map:-built-in default} log=$log"
   local rc=0
   keyless_ssosync "${args[@]}" > "$log" 2>&1 || rc=$?
-  cat "$log"
+  # QUIET_RUN=1: don't echo the log (a caller that derives a value CodeBuild
+  # does not know to mask, #447).
+  if [ -z "${QUIET_RUN:-}" ]; then cat "$log"; fi
   echo "<<< ssosync exit=$rc"
   return $rc
 }
@@ -134,6 +136,47 @@ assert_converged() {
   return $rc
 }
 
+# assert_api_aws_equivalent <first-run-log> <log-file>   (#447)
+# <first-run-log> is a dry-run log made with SCIMEndpointUrl (the
+# scim.<region>.amazonaws.com form). Runs ssosync once more in --dry-run on the
+# same Identity Store with the endpoint rewritten to scim.<region>.api.aws and
+# proves the two forms are the same tenant: same non-empty IssuerId and expected
+# issuer, every record still managed (Equal), nothing adopted, created or
+# deleted. FAILS (never skips) if the api.aws host does not resolve or the run
+# fails. The derived URL is not a CodeBuild-masked value, so the run is not
+# echoed and the tenant id is scrubbed from <log-file> afterwards.
+# SSOSYNC_SKIP_API_AWS_CHECK=1 opts out (prints that it did).
+assert_api_aws_equivalent() {
+  local first=$1 log=$2 rc=0 host tenant alt
+  if [ "${SSOSYNC_SKIP_API_AWS_CHECK:-}" = "1" ]; then
+    echo "SKIPPED (SSOSYNC_SKIP_API_AWS_CHECK=1): api.aws endpoint check"
+    return 0
+  fi
+  case "$SCIMEndpointUrl" in
+    *.amazonaws.com/*) ;;
+    *) echo "FAIL: SCIMEndpointUrl is not the scim.<region>.amazonaws.com form, cannot derive the api.aws form"; return 1 ;;
+  esac
+  alt="${SCIMEndpointUrl/.amazonaws.com\//.api.aws/}"
+  host=$(sed -E 's#^https?://([^/]+)/.*#\1#' <<<"$alt")
+  tenant=$(sed -E 's#^https?://[^/]+/([^/]+)/.*#\1#' <<<"$alt")
+  if ! python3 -c 'import socket,sys; socket.getaddrinfo(sys.argv[1], 443)' "$host" 2>/dev/null; then
+    echo "FAIL: $host does not resolve from this build; the api.aws endpoint form cannot be tested here"
+    return 1
+  fi
+  echo ">>> api.aws form: $host resolves; dry-run with the endpoint rewritten (not echoed)"
+  QUIET_RUN=1 SCIMEndpointUrl="$alt" run_ssosync dry "" "$log" || rc=1
+  if [ "$rc" -ne 0 ]; then
+    echo "FAIL: ssosync failed with the api.aws endpoint (scrubbed log tail follows)"
+    sed "s#$tenant#<tenant>#g" "$log" | tail -n 20
+  fi
+  assert_log sameissuer "$first" "$log" || rc=1
+  assert_log summary "$log" --users adoptForeign=0 create=0 delete=0 --groups adoptForeign=0 create=0 delete=0 || rc=1
+  assert_log same "$first" "$log" || rc=1
+  assert_log converged "$log" || rc=1
+  assert_log dryrun "$log" || rc=1
+  sed "s#$tenant#<tenant>#g" "$log" > "$log.scrubbed" && mv "$log.scrubbed" "$log"
+  return $rc
+}
 # assert_dry_run <log-file>
 # The log is from a dry run whose Change Summary matches the actions it says it
 # WOULD have taken (one "DRY RUN: Would ..." line per summarised change).
