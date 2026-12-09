@@ -23,11 +23,10 @@ Parameters:
     Description: The branch name on github
     Default: master
     Type: String
- 
-  GitHubOAuthToken: 
-    Description: Create a token with 'repo' and 'admin:repo_hook' permissions here https://github.com/settings/tokens
+
+  CodeStarConnection:
+    Description:  Resource ARN for the CodeStar Connection to use
     Type: String
-    NoEcho: True
 
   SecretsConfig:
     Description:  Output from the secrets.yaml stack
@@ -47,7 +46,7 @@ Metadata:
       - Label:
           default: GitHub Auth
         Parameters:
-          - GitHubOAuthToken
+          - CodeStarConnection
 
     ParameterLabels:
       RepoName:
@@ -56,8 +55,8 @@ Metadata:
         default: "Repository Owner"
       BranchName:
         default: "Branch Name"
-      GitHubOAuthToken:
-        default: "GitHub OAuth Token"
+      CodeStarConnection:
+        default: "GitHub CodeStar Connection"
       SecretsConfig:
         default: "TestConfig from the output of secrets.yaml"
 
@@ -183,23 +182,21 @@ Resources:
       Stages:
         - Name: Source
           Actions:
-            - Name: GitHub
+            - Name: GitHub-Repo
               Namespace: GitHub
               ActionTypeId:
                 Category: Source
-                Owner: ThirdParty
+                Owner: AWS
                 Version: 1
-                Provider: GitHub
+                Provider: CodeStarSourceConnection
               OutputArtifacts:
                 - Name: Source
+              RunOrder: 1
               Configuration:
-                Owner: !Ref OwnerName
-                Repo: !Ref RepoName
-                Branch: !Ref BranchName
-                OAuthToken: !Ref GitHubOAuthToken
-                # The repository webhook starts the pipeline; polling (the
-                # default, true) started a second execution for every push.
-                PollForSourceChanges: false
+                ConnectionArn: !Ref CodeStarConnection
+                FullRepositoryId: !Sub '${OwnerName}/${RepoName}'
+                BranchName: !Ref BranchName
+                DetectChanges: true
         - Name: Build
           Actions:
             - Name: InspectorScan
@@ -1504,6 +1501,11 @@ Resources:
               - 'cloudformation:DescribeStackEvents'
               Resource:
               - '*'
+              Effect: Allow
+            - Action:
+              - 'codeconnections:UseConnection'
+              Resource:
+              - !Ref CodeStarConnection
               Effect: Allow
 
   CodeBuildAppRole:
