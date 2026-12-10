@@ -1,4 +1,4 @@
-## Unreleased
+## v2.12.3
 - CI/CD only: the developer pipeline reads the repository through a CodeStar connection (a GitHub App), like the release pipeline, instead of a personal OAuth token that expires or is revoked (#449). The Pipeline stack's `GitHubOAuthToken` parameter is replaced by `CodeStarConnection`.
 - A SCIM endpoint on the `scim.<region>.api.aws` hostname is no longer read as having an empty tenant id (#447, reported by @0rvar). With it, `IssuerArn` ended in `/provisioningtenant/`, so every user and group was treated as foreign: ssosync adopted all of them and sent a `PUT` per user on every run, and the delete-and-recreate protection for GHSA-8mf9-xp78-xr32 never ran. The tenant id is now read from both `amazonaws.com` and `api.aws` endpoints. ssosync also stops with an error when it cannot read the tenant id from `SCIM_ENDPOINT`, instead of syncing with an issuer that matches nothing.
 ## v2.12.2
