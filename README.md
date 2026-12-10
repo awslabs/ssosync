@@ -348,6 +348,7 @@ These steps mirror the [AWS Control Tower workshop](https://catalog.workshops.aw
    - Go to AWS IAM Identity Center console
    - Select Settings → Enable automatic provisioning
    - Copy the **SCIM Endpoint URL** and **Access Token**
+   - The SCIM endpoint can be either `https://scim.<region>.amazonaws.com/<tenant-id>/scim/v2` (IPv4 only) or `https://scim.<region>.api.aws/<tenant-id>/scim/v2` (dual-stack IPv4 and IPv6); ssosync accepts both. Both name the same tenant, so users and groups provisioned through one form stay managed after you switch to the other.
 
 2. **AWS Credentials**
    - Configure AWS credentials using any standard method:
@@ -421,7 +422,7 @@ export SSOSYNC_DRY_RUN="true"
 | `--google-wif-config` | `SSOSYNC_GOOGLE_WIF_CONFIG` | Keyless auth: path to the Workload Identity Federation credential configuration (`external_account` JSON). When unset, Application Default Credentials are used. | `""` |
 | `--attribute-map-file` | `SSOSYNC_ATTRIBUTE_MAP_FILE` | Path to a JSON file containing the attribute map (`groups` sync method only); when unset the built-in default mapping is used. See [Attribute mapping](#attribute-mapping). | `""` |
 | `--customer-id` | `SSOSYNC_CUSTOMER_ID` | Google Workspace customer ID. The actual ID (`Cxxxxxxxx`, not `my_customer`) is required with `--google-impersonate-service-account` and when `--google-admin` is empty. | `my_customer` |
-| `--endpoint` / `-e` | `SSOSYNC_SCIM_ENDPOINT` | AWS SCIM endpoint URL | Required |
+| `--endpoint` / `-e` | `SSOSYNC_SCIM_ENDPOINT` | AWS SCIM endpoint URL, `scim.<region>.amazonaws.com` (IPv4 only) or `scim.<region>.api.aws` (dual-stack IPv4 and IPv6) | Required |
 | `--access-token` / `-t` | `SSOSYNC_SCIM_ACCESS_TOKEN` | AWS SCIM access token | Required |
 | `--sync-method` / `-s` | `SSOSYNC_SYNC_METHOD` | Sync method (`groups` or `users_groups`) | `groups` |
 | `--group-match` / `-g` | `SSOSYNC_GROUP_MATCH` | Google Groups filter query, passed to Google verbatim; see [Quoting values in queries](#quoting-values-in-queries) | `*` |

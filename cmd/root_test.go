@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"ssosync/internal/config"
@@ -83,7 +84,6 @@ func TestGetIssuerId_PreservesCaseFromEndpoint(t *testing.T) {
 	for name, tc := range map[string]struct{ endpoint, want string }{
 		"mixed case":     {"https://scim.eu-west-1.amazonaws.com/Dbv12345678-abcd-EF01-2345-6789abcdef01/scim/v2", "Dbv12345678-abcd-EF01-2345-6789abcdef01"},
 		"trailing slash": {"https://scim.us-east-1.amazonaws.com/Abc-123/scim/v2/", "Abc-123"},
-		"no tenant":      {"https://example.com/scim/v2", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg.SCIMEndpoint = tc.endpoint
@@ -137,4 +137,89 @@ func TestGoogleCredentialsExplicit(t *testing.T) {
 
 	f.Changed = true
 	assert.True(t, googleCredentialsExplicit(), "flag given")
+}
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+func TestGetIssuerId_ApiAwsEndpoint(t *testing.T) {
+	prev := cfg
+	defer func() { cfg = prev }()
+	cfg = config.New()
+	cfg.SCIMEndpoint = "https://scim.eu-west-1.api.aws/Hw00000000-0000-4000-8000-000000000000/scim/v2"
+	assert.Equal(t, "Hw00000000-0000-4000-8000-000000000000", getIssuerId())
+}
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+func TestParseIssuerId(t *testing.T) {
+	const id = "Hw00000000-0000-4000-8000-000000000000"
+	for name, tc := range map[string]struct{ endpoint, want string }{
+		"amazonaws.com":            {"https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2", id},
+		"api.aws":                  {"https://scim.us-east-2.api.aws/" + id + "/scim/v2", id},
+		"amazonaws.com trailing /": {"https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2/", id},
+		"api.aws trailing /":       {"https://scim.us-east-2.api.aws/" + id + "/scim/v2/", id},
+		"amazonaws.com port":       {"https://scim.eu-west-1.amazonaws.com:443/" + id + "/scim/v2", id},
+		"api.aws port":             {"https://scim.eu-west-1.api.aws:443/" + id + "/scim/v2", id},
+		"uppercase host":           {"HTTPS://SCIM.EU-WEST-1.API.AWS/" + id + "/scim/v2", id},
+		"mixed-case tenant":        {"https://scim.eu-west-1.api.aws/hW00000000-AbCd-4000-8000-00000000000F/scim/v2", "hW00000000-AbCd-4000-8000-00000000000F"},
+		"empty":                    {"", ""},
+		"other host":               {"https://example.com/" + id + "/scim/v2", ""},
+		"no scim label":            {"https://api.us-east-2.api.aws/" + id + "/scim/v2", ""},
+		"http scheme":              {"http://scim.us-east-2.api.aws/" + id + "/scim/v2", ""},
+		"suffix host":              {"https://scim.us-east-2.api.aws.evil.example/" + id + "/scim/v2", ""},
+		"host in path":             {"https://evil.example/scim.us-east-2.api.aws/" + id + "/scim/v2", ""},
+		"query smuggled host":      {"https://evil.example/?u=https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2", ""},
+		"wrong path":               {"https://scim.us-east-2.api.aws/" + id + "/other/v2", ""},
+		"missing tenant":           {"https://scim.us-east-2.api.aws/scim/v2", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := parseIssuerId(tc.endpoint)
+			if tc.want == "" {
+				assert.Error(t, err)
+				assert.Empty(t, got)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+// The issuer ARN holds the tenant id and no hostname, so both forms give the same ARN.
+func TestBuildIssuerArn_SameForBothHosts(t *testing.T) {
+	const id = "Hw00000000-0000-4000-8000-000000000000"
+	v4, err := parseIssuerId("https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2")
+	assert.NoError(t, err)
+	v6, err := parseIssuerId("https://scim.us-east-2.api.aws/" + id + "/scim/v2")
+	assert.NoError(t, err)
+	assert.Equal(t, buildIssuerArn("111111111111", "d-1234567890", v4), buildIssuerArn("111111111111", "d-1234567890", v6))
+	assert.Equal(t, "arn:aws:identitystore::111111111111:identitystore/d-1234567890/provisioningtenant/"+id, buildIssuerArn("111111111111", "d-1234567890", v6))
+}
+
+// #447: v2.12.2: SCIM endpoint on the api.aws hostname gives an empty issuer id, so every record is adopted on every run
+// Migration: a record stored with the issuer built from one endpoint form must
+// match the expected issuer built from the other form (and the same form), with
+// the case-insensitive compare issuerMatches uses (#383). The classification
+// itself is tested in internal (TestMigration_*).
+func TestIssuerArn_MigrationBetweenEndpointForms(t *testing.T) {
+	const id = "Hw00000000-0000-4000-8000-000000000000"
+	forms := map[string]string{
+		"amazonaws.com": "https://scim.us-east-2.amazonaws.com/" + id + "/scim/v2",
+		"api.aws":       "https://scim.us-east-2.api.aws/" + id + "/scim/v2",
+		"api.aws, upper-case host and lower-case tenant": "https://SCIM.US-EAST-2.API.AWS/" + strings.ToLower(id) + "/scim/v2/",
+	}
+	issuerFor := func(endpoint string) string {
+		tenant, err := parseIssuerId(endpoint)
+		assert.NoError(t, err)
+		return buildIssuerArn("111111111111", "d-1234567890", tenant)
+	}
+	for storedName, storedEndpoint := range forms {
+		for configName, configEndpoint := range forms {
+			t.Run("stored "+storedName+", config "+configName, func(t *testing.T) {
+				stored, expected := issuerFor(storedEndpoint), issuerFor(configEndpoint)
+				assert.NotEmpty(t, stored)
+				assert.False(t, strings.HasSuffix(expected, "/provisioningtenant/"))
+				assert.True(t, strings.EqualFold(stored, expected))
+			})
+		}
+	}
 }

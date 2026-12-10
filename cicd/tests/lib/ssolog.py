@@ -52,6 +52,12 @@ Subcommands (exit 0 = pass, 1 = fail, with the reason printed):
       "ExternalId issuer check" line matched it (issuerMatch=true, ssosync's
       case-insensitive rule; case-only differences are reported).
 
+  sameissuer LOG1 LOG2
+      Issue #447: run 2 (the same Identity Store through the other SCIM endpoint
+      host form) derived the same tenant: its "getIssuerId()" IssuerId is
+      non-empty and equal to run 1's, every "ExternalId issuer expected" line
+      carries run 1's expected issuer, and each record's issuer check (kind,
+      name, issuerMatch) is the same as in run 1. Prints no id or issuer.
   pick      LOG --kind user|group
       Print "awsId<TAB>name<TAB>externalId" of a managed record (issuer and
       ExternalId both matched), choosing the first by name for repeatability.
@@ -438,6 +444,37 @@ def cmd_issuer(a):
                + (f" ({case_only} only ignoring letter case)" if case_only else " exactly"))
 
 
+def issuer_id(records):
+    r = last([x for x in records if "IssuerId" in x], "getIssuerId()")
+    return None if r is None else as_str(r["IssuerId"])
+def cmd_sameissuer(a):
+    one, two = load(a.log1), load(a.log2)
+    id1, id2 = issuer_id(one), issuer_id(two)
+    if not id2:
+        fail("run 2: no non-empty IssuerId logged by getIssuerId()")
+    elif not id1:
+        fail("run 1: no non-empty IssuerId logged by getIssuerId()")
+    elif id1 != id2:
+        fail("the IssuerId of run 2 differs from run 1")
+    else:
+        ok("IssuerId is non-empty and identical in both runs")
+    def expected(records):
+        return {r.get("expectedIssuer") for r in records if r.get("msg") == ISSUER_EXPECTED}
+    e1, e2 = expected(one), expected(two)
+    if not e2 or e1 != e2:
+        fail("run 2 expected issuer(s) differ from run 1 (or none logged)")
+    else:
+        ok("both runs expect the same issuer")
+    def checks(records):
+        return sorted((str(r.get("kind")), str(r.get("name")), as_str(r.get("issuerMatch")))
+                      for r in issuer_lines(records))
+    c1, c2 = checks(one), checks(two)
+    if not c2 or c1 != c2:
+        fail(f"issuer checks differ: run 1 has {len(c1)} line(s), run 2 has {len(c2)}")
+    elif any(m != "true" for _, _, m in c2):
+        fail("run 2: a record's issuer did not match the expected issuer")
+    else:
+        ok(f"all {len(c2)} issuer check(s) are identical and matched")
 def managed(records, kind):
     lines = [r for r in issuer_lines(records, kind)
              if r.get("issuerMatch") is True and r.get("externalIdMatch") is True]
@@ -549,6 +586,7 @@ def main(argv=None):
     s = sub.add_parser("dryrun"); s.add_argument("log")
     s = sub.add_parser("issuer"); s.add_argument("log"); s.add_argument("--expected", required=True)
     s.add_argument("--min-users", type=int, default=1); s.add_argument("--min-groups", type=int, default=1)
+    s = sub.add_parser("sameissuer"); s.add_argument("log1"); s.add_argument("log2")
     s = sub.add_parser("pick"); s.add_argument("log"); s.add_argument("--kind", choices=kinds, required=True)
     s = sub.add_parser("record"); s.add_argument("log"); s.add_argument("--kind", choices=kinds, required=True)
     s.add_argument("--name", required=True); s.add_argument("--field", action="append")
@@ -560,7 +598,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     {"summary": cmd_summary, "counts": cmd_counts, "converged": cmd_converged, "count": cmd_count,
      "absent": cmd_absent, "field": cmd_field, "same": cmd_same, "dryrun": cmd_dryrun,
-     "issuer": cmd_issuer, "pick": cmd_pick, "record": cmd_record, "find": cmd_find,
+     "issuer": cmd_issuer, "sameissuer": cmd_sameissuer, "pick": cmd_pick, "record": cmd_record, "find": cmd_find,
      "truth": cmd_truth}[a.cmd](a)
     sys.exit(1 if failures else 0)
 
