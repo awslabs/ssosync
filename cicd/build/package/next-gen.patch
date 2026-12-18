@@ -111,16 +111,19 @@
  # Environment Variables
    GoogleUserMatch:
      Type: String
-@@ -340,21 +293,7 @@
-     Default: ""
-     AllowedPattern: '(?!.*\s)|((([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260}))(,(([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260})))*)'
- 
+@@ -337,23 +290,9 @@
+     Type: String
+     Description: |
+       [optional] Ignore these Google Workspace users, leave empty if not required
+-    Default: ""
+-    AllowedPattern: '(?!.*\s)|((([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260}))(,(([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260})))*)'
+-
 -  IncludeGroups:
 -    Type: String
 -    Description: |
 -      [optional] Include only these Google Workspace groups, leave empty if not required. (Only applicable for SyncMethod user_groups)
--    Default: ""
--    AllowedPattern: '(?!.*\s)|((([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260}))(,(([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260})))*)'
+     Default: ""
+     AllowedPattern: '(?!.*\s)|((([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260}))(,(([a-zA-Z0-9.\-_'']{1,64})@([a-zA-Z0-9.\-]{5,260})))*)'
  
 -  SyncMethod:
 -    Type: String
@@ -129,10 +132,9 @@
 -    AllowedValues:
 -      - groups
 -      - users_groups
--
+ 
    AttributeMap:
      Type: String
-     Description: |
 @@ -368,25 +307,14 @@
      - !Equals [!Ref FunctionName, "" ]
    SetRoleName: !Not
@@ -344,20 +346,10 @@
        SecretString: !Ref GoogleCustomerId
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretGoogleCustomerIdPolicy:
-@@ -879,28 +731,6 @@
-     Condition: CreateKey
-     Properties:
-       SecretId: !Ref SecretGoogleCustomerId
--      ResourcePolicy:
--        Version: 2012-10-17
--        Statement:
--        - Effect: Allow
--          Principal:
--            AWS: !Sub arn:aws:iam::${AppAccount}:root
--          Action:
--            - secretsmanager:GetSecretValue
--          Resource: '*'
--
+@@ -890,35 +742,12 @@
+             - secretsmanager:DescribeSecret
+           Resource: '*'
+ 
 -  SecretGoogleCredentials:
 -    Type: "AWS::SecretsManager::Secret"
 -    Condition: CreateGoogleCredentialsSecret
@@ -370,10 +362,19 @@
 -    Condition: ShareGoogleCredentialsSecret
 -    Properties:
 -      SecretId: !Ref SecretGoogleCredentials
-       ResourcePolicy:
-         Version: 2012-10-17
-         Statement:
-@@ -916,7 +746,7 @@
+-      ResourcePolicy:
+-        Version: 2012-10-17
+-        Statement:
+-        - Effect: Allow
+-          Principal:
+-            AWS: !Sub arn:aws:iam::${AppAccount}:root
+-          Action:
+-            - secretsmanager:GetSecretValue
+-            - secretsmanager:DescribeSecret
+-          Resource: '*'
+-
+   # Keyless Google authentication (issue #345).
+   SecretGoogleImpersonateServiceAccount:
      Type: "AWS::SecretsManager::Secret"
      Condition: CreateGoogleImpersonateSecret
      Properties:
@@ -382,7 +383,7 @@
        SecretString: !Ref GoogleImpersonateServiceAccount
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretGoogleImpersonateServiceAccountPolicy:
-@@ -938,7 +768,7 @@
+@@ -941,7 +770,7 @@
      Type: "AWS::SecretsManager::Secret"
      Condition: CreateGoogleWIFConfigSecret
      Properties:
@@ -391,8 +392,8 @@
        SecretString: !Ref GoogleWIFConfig
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretGoogleWIFConfigPolicy:
-@@ -956,33 +786,11 @@
-             - secretsmanager:GetSecretValue
+@@ -960,34 +789,11 @@
+             - secretsmanager:DescribeSecret
            Resource: '*'
  
 -  SecretGoogleAdminEmail:
@@ -415,6 +416,7 @@
 -            AWS: !Sub arn:aws:iam::${AppAccount}:root
 -          Action:
 -            - secretsmanager:GetSecretValue
+-            - secretsmanager:DescribeSecret
 -          Resource: '*'
 -
    SecretSCIMEndpoint: # This can be moved to custom provider
@@ -426,7 +428,7 @@
        SecretString: !Ref SCIMEndpointUrl
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretSCIMEndpointPolicy:
-@@ -1004,7 +812,7 @@
+@@ -1010,7 +816,7 @@
      Type: "AWS::SecretsManager::Secret"
      Condition: CreateSecrets
      Properties:
@@ -435,7 +437,7 @@
        SecretString: !Ref SCIMEndpointAccessToken
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretSCIMAccessTokenPolicy:
-@@ -1026,7 +834,7 @@
+@@ -1033,7 +839,7 @@
      Type: "AWS::SecretsManager::Secret"
      Condition: CreateAttributeMapSecret
      Properties:
@@ -444,7 +446,7 @@
        SecretString: !Ref AttributeMap
        KmsKeyId: !If [CreateKey, !Ref KeyAlias, alias/aws/secretsmanager]
    SecretAttributeMapPolicy:
-@@ -1050,64 +858,52 @@
+@@ -1058,64 +864,52 @@
      Description: "The Arn of the deployed lambda function"
      Value: !GetAtt SSOSyncFunction.Arn
      Export:

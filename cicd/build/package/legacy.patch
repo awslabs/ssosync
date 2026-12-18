@@ -290,7 +290,7 @@
            SCIM_ENDPOINT: !If [CreateSecrets, !Ref SecretSCIMEndpoint, !Ref SCIMEndpointUrl]
            SCIM_ACCESS_TOKEN: !If [CreateSecrets, !Ref SecretSCIMAccessToken, !Ref SCIMEndpointAccessToken]
            USER_MATCH: !If [SetGoogleUserMatch, !Ref GoogleUserMatch, !Ref AWS::NoValue]
-@@ -891,39 +729,16 @@
+@@ -892,14 +730,14 @@
  
    SecretGoogleCredentials:
      Type: "AWS::SecretsManager::Secret"
@@ -306,16 +306,11 @@
 +    Condition: CreateKey
      Properties:
        SecretId: !Ref SecretGoogleCredentials
--      ResourcePolicy:
--        Version: 2012-10-17
--        Statement:
--        - Effect: Allow
--          Principal:
--            AWS: !Sub arn:aws:iam::${AppAccount}:root
--          Action:
--            - secretsmanager:GetSecretValue
--          Resource: '*'
--
+       ResourcePolicy:
+@@ -913,63 +751,16 @@
+             - secretsmanager:DescribeSecret
+           Resource: '*'
+ 
 -  # Keyless Google authentication (issue #345).
 -  SecretGoogleImpersonateServiceAccount:
 -    Type: "AWS::SecretsManager::Secret"
@@ -329,13 +324,17 @@
 -    Condition: ShareGoogleImpersonateSecret
 -    Properties:
 -      SecretId: !Ref SecretGoogleImpersonateServiceAccount
-       ResourcePolicy:
-         Version: 2012-10-17
-         Statement:
-@@ -934,38 +749,16 @@
-             - secretsmanager:GetSecretValue
-           Resource: '*'
- 
+-      ResourcePolicy:
+-        Version: 2012-10-17
+-        Statement:
+-        - Effect: Allow
+-          Principal:
+-            AWS: !Sub arn:aws:iam::${AppAccount}:root
+-          Action:
+-            - secretsmanager:GetSecretValue
+-            - secretsmanager:DescribeSecret
+-          Resource: '*'
+-
 -  SecretGoogleWIFConfig:
 -    Type: "AWS::SecretsManager::Secret"
 -    Condition: CreateGoogleWIFConfigSecret
@@ -356,6 +355,7 @@
 -            AWS: !Sub arn:aws:iam::${AppAccount}:root
 -          Action:
 -            - secretsmanager:GetSecretValue
+-            - secretsmanager:DescribeSecret
 -          Resource: '*'
 -
    SecretGoogleAdminEmail:
@@ -373,7 +373,7 @@
      Properties:
        SecretId: !Ref SecretGoogleAdminEmail
        ResourcePolicy:
-@@ -1051,12 +844,6 @@
+@@ -1059,12 +850,6 @@
      Value: !GetAtt SSOSyncFunction.Arn
      Export:
        Name: FunctionARN
@@ -386,7 +386,7 @@
    GoogleCustomerId:
      Condition: CreateSecrets
      Description: "The Arn of the secret containing the GoogleCustomerId"
-@@ -1064,25 +851,13 @@
+@@ -1072,25 +857,13 @@
      Export:
        Name: GoogleCustomerId
    GoogleCredentials:

@@ -887,6 +887,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   SecretGoogleCredentials:
@@ -909,6 +910,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   # Keyless Google authentication (issue #345).
@@ -932,6 +934,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   SecretGoogleWIFConfig:
@@ -954,6 +957,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   SecretGoogleAdminEmail:
@@ -976,6 +980,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   SecretSCIMEndpoint: # This can be moved to custom provider
@@ -998,6 +1003,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
         
   SecretSCIMAccessToken: # This can be moved to custom provider
@@ -1020,6 +1026,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
 
   SecretAttributeMap:
@@ -1042,6 +1049,7 @@ Resources:
             AWS: !Sub arn:aws:iam::${AppAccount}:root
           Action:
             - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
           Resource: '*'
         
 Outputs:
